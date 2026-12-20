@@ -20,6 +20,17 @@ const consoleFormat = format.printf(({ level, message, timestamp }): string =>
 
 const logDir = env.LOG_DIR || getDir({ pathSuffix: './logs' });
 
+export const DEFAULT_LOG_FILE_MAX_BYTES = 8 * 1024 * 1024;
+export const LOG_FILE_MAX_FILES = 2;
+
+// Log files often live on a RAM-backed tmpfs: cap and rotate them so they never fill it.
+export function getLogFileMaxBytes(value = env.PIXELRUNNER_LOG_FILE_MAX_BYTES): number {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_LOG_FILE_MAX_BYTES;
+}
+
+const fileRotation = { maxsize: getLogFileMaxBytes(), maxFiles: LOG_FILE_MAX_FILES, tailable: true };
+
 export const logger = createLogger({
   level: env.LOG_LEVEL ?? 'info',
   format: format.combine(
@@ -28,8 +39,8 @@ export const logger = createLogger({
     format.json()
   ),
   transports: [
-    new transports.File({ filename: join(logDir, 'error.log'), level: 'error' }),
-    new transports.File({ filename: join(logDir, 'combined.log') })
+    new transports.File({ filename: join(logDir, 'error.log'), level: 'error', ...fileRotation }),
+    new transports.File({ filename: join(logDir, 'combined.log'), ...fileRotation })
   ]
 });
 

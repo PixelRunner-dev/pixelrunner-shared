@@ -111,6 +111,42 @@ describe('Logger', () => {
     }
   });
 
+  it('caps and rotates file transports with the default size', async () => {
+    const original = process.env.PIXELRUNNER_LOG_FILE_MAX_BYTES;
+    delete process.env.PIXELRUNNER_LOG_FILE_MAX_BYTES;
+    try {
+      vi.resetModules();
+      await import('../lib/Logger.js');
+      for (const [options] of mockFileTransport.mock.calls as [Record<string, unknown>][]) {
+        expect(options).toMatchObject({ maxsize: 8 * 1024 * 1024, maxFiles: 2, tailable: true });
+      }
+    } finally {
+      if (original !== undefined) process.env.PIXELRUNNER_LOG_FILE_MAX_BYTES = original;
+    }
+  });
+
+  it('uses PIXELRUNNER_LOG_FILE_MAX_BYTES for the file size cap', async () => {
+    const original = process.env.PIXELRUNNER_LOG_FILE_MAX_BYTES;
+    process.env.PIXELRUNNER_LOG_FILE_MAX_BYTES = '2097152';
+    try {
+      vi.resetModules();
+      await import('../lib/Logger.js');
+      const sizes = mockFileTransport.mock.calls.map((call: [{ maxsize: number }]) => call[0].maxsize);
+      expect(sizes).toEqual([2097152, 2097152]);
+    } finally {
+      if (original === undefined) delete process.env.PIXELRUNNER_LOG_FILE_MAX_BYTES;
+      else process.env.PIXELRUNNER_LOG_FILE_MAX_BYTES = original;
+    }
+  });
+
+  it.each([['0'], ['-1'], ['abc'], ['1.5'], [undefined]])(
+    'falls back to the default size for invalid value %s',
+    async (value) => {
+      const { getLogFileMaxBytes, DEFAULT_LOG_FILE_MAX_BYTES } = await import('../lib/Logger.js');
+      expect(getLogFileMaxBytes(value)).toBe(DEFAULT_LOG_FILE_MAX_BYTES);
+    }
+  );
+
   it('creates logger with file and console transports', async () => {
     const { logger } = await import('../lib/Logger.js');
     expect(logger).toBeDefined();
